@@ -1,0 +1,8 @@
+# NRX3 standards: rustfmt configuration.
+# Google's Rust Style Guide (https://google.github.io/styleguide/rustguide.html) lists these rustfmt options.
+# Only max_width works on stable Rust; the others are unstable rustfmt options and stay commented out
+# (rust-dev.md, RS-21: no unstable features).
+max_width = 100
+# hex_literal_case = "Lower"        # unstable
+# format_macro_matchers = true      # unstable
+# imports_granularity = "Module"    # unstable; RS-04 is checked in review instead

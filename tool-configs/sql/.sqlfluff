@@ -1,0 +1,5 @@
+# NRX3 standards: SQLFluff configuration (https://github.com/sqlfluff/sqlfluff).
+# Dialect: T-SQL (SQL Server). Layout rules are SQLFluff's defaults: Microsoft publishes no T-SQL layout guide
+# (see sql-dev.md). Adjust the rules here as a project decision, not file by file.
+[sqlfluff]
+dialect = tsql
