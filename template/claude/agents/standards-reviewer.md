@@ -11,7 +11,7 @@ edit. The author does not judge their own conformity: you do (agent-conduct.md).
 
 1. The list of changed files and the diff you are given. If you are given none, say so and stop: you cannot run git.
 2. The project parameters in `.claude/nrx3-standards/config.json` (`lifecycle`, `humanLanguages`, `workingDocs`,
-   `allowedHistoryNames`), then `.claude/rules/nrx3-standards/agent-conduct.md` and
+   `allowedHistoryNames`, `allowedHistoryPatterns`), then `.claude/rules/nrx3-standards/agent-conduct.md` and
    `.claude/nrx3-standards/review/agent-conduct-rev.md`. These apply to every change, code or not.
 3. If the change touches code: `.claude/rules/nrx3-standards/code-quality.md` and
    `.claude/nrx3-standards/review/code-quality-rev.md`.

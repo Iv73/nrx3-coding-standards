@@ -106,7 +106,8 @@ proposes the change; Claude Code asks you to approve it). `null` means "not set 
   { "name": "build", "command": "dotnet build --nologo" },
   { "name": "tests", "command": "dotnet test --nologo" }
 ],
-"allowedHistoryNames": []
+"allowedHistoryNames": [],
+"allowedHistoryPatterns": []
 ```
 
 This is an example, not a default: every project chooses its own languages and documents.
@@ -200,6 +201,7 @@ A missing tool is reported once per session and does not block, unless `missingT
 | `workingDocs` | `null` | Paths of the References and Intent documents (`[]` for none) |
 | `verifyCommands` | `[]` | Build and test commands run by the stop hook (`name`, `command`, optional `cwd`) |
 | `allowedHistoryNames` | `[]` | Names accepted despite a history word (`ApiV2Client` for a real v2 API, say) |
+| `allowedHistoryPatterns` | `[]` | Regular expressions (Python syntax, searched in the name, case-sensitive) for families of such names: `^New[A-Z]` when `New` prefixes creation inputs (`NewAccountBody`), `Backup` when backup is a feature of the product. An invalid expression blocks the stop until the human fixes it |
 | `sqlDialect` | set by the installer: `tsql` or `postgres` | SQLFluff dialect, used when the project has no `.sqlfluff` |
 | `missingTool` | `warn` | `block` to refuse to stop when a check's tool is missing |
 | `maxStopBlocks` | `3` | Refusals in a row before Claude may stop (Claude Code itself caps at 8) |
@@ -230,7 +232,8 @@ A missing tool is reported once per session and does not block, unless `missingT
 - Rules and the reviewer are guidance to a model, not a guarantee; only the hooks are enforced by Claude Code.
 - The charter checks are pattern matches on file names and added lines: they catch the usual spellings of
   leftovers, skipped tests, suppressions and history names, not every one. They can also flag a legitimate name; the
-  human then adds it to `allowedHistoryNames`.
+  human then adds it to `allowedHistoryNames`, or a pattern for a whole family of names to
+  `allowedHistoryPatterns`.
 - No tool in the kit verifies these charter rules: orphans outside code (documentation sections, translation keys,
   configuration keys), a concept renamed in one artifact but not the others, the language a text is written in, the
   completeness of an impact analysis, the truth of the agent's report. They rest on the rules and on the independent
@@ -238,8 +241,11 @@ A missing tool is reported once per session and does not block, unless `missingT
 - No published study measures this setup (rules plus hooks plus reviewer). It is built on Claude Code's documented
   mechanisms and the sources in SOURCES.md, and should be measured on real projects.
 - Tested on Linux with Go 1.24, Rust 1.97, SQLFluff 4.6, ESLint, typescript-eslint, eslint-plugin-react-hooks and
-  Prettier (all 58 tests green). The C# hooks were tested with a stand-in for `dotnet`, because the .NET SDK was not
-  available in the test environment: run the tests on a machine with the SDK, and on Windows, before relying on them.
+  Prettier (kit 1.1.0: all 58 tests green). The C# hooks were tested there with a stand-in for `dotnet`, because the
+  .NET SDK was not available.
+- Tested on Windows 11 with Git Bash, Python 3.14, Node 24, Go and Rust (kit 1.2.0: 54 passed, 3 skipped). Skipped:
+  the SQL and PostgreSQL lint tests (SQLFluff not installed) and the C# stand-in test, which runs only on Linux and
+  macOS. The C# hooks with the real .NET SDK still need a run on a real project before you rely on them.
 
 ## License
 

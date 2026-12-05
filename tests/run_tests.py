@@ -31,13 +31,17 @@ def record(status: str, name: str, detail: str = "") -> None:
 
 
 def sh(cmd: list[str], cwd: Path, stdin: str = "", env: dict | None = None, timeout: int = 900):
+    # On Windows, CreateProcess finds only .exe files: npm and npx are .cmd scripts that shutil.which resolves.
+    cmd = [shutil.which(cmd[0]) or cmd[0], *cmd[1:]]
     proc = subprocess.run(cmd, cwd=str(cwd), input=stdin.encode(), capture_output=True, env=env, timeout=timeout)
     return proc.returncode, proc.stdout.decode("utf-8", "replace"), proc.stderr.decode("utf-8", "replace")
 
 
 def write(path: Path, text: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(textwrap.dedent(text).lstrip("\n"), encoding="utf-8")
+    # LF on every platform: write_text would turn \n into CRLF on Windows, which gofmt reports as unformatted.
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(textwrap.dedent(text).lstrip("\n"))
     return path
 
 
@@ -388,6 +392,22 @@ def test_charter_checks(p: Project) -> None:
         expect("charter: a name in allowedHistoryNames passes", code == 0, out + err)
         p.set_config(allowedHistoryNames=[])
         f.unlink()
+    pattern_file = write(p.root / "src" / "accounts.ts",
+                         "export interface NewAccountBody {\n  email: string;\n}\n\n"
+                         "export class MembersBackupTile {}\n")
+    p.set_config(lifecycle="pre-release", allowedHistoryPatterns=["^New[A-Z]", "Backup"])
+    code, out, err = p.check(session())
+    expect("charter: names matching allowedHistoryPatterns pass", "history word" not in err, out + err)
+    p.set_config(allowedHistoryPatterns=["^New[A-Z]"])
+    code, _, err = p.check(session())
+    expect("charter: allowedHistoryPatterns accepts only the names it matches",
+           code == 2 and "MembersBackupTile" in err and "NewAccountBody" not in err, err)
+    p.set_config(allowedHistoryPatterns=["(unclosed"])
+    code, _, err = p.check(session())
+    expect("charter: an invalid allowedHistoryPatterns entry blocks with its error",
+           code == 2 and "'(unclosed' is not a valid regular expression" in err, err)
+    p.set_config(allowedHistoryPatterns=[])
+    pattern_file.unlink()
     write(p.root / "docs" / "ok.md", "# Notes\n")
     p.set_config(verifyCommands=[{"name": "failing build", "command": "exit 3"}])
     code, _, err = p.check(session())
