@@ -68,6 +68,10 @@ def main() -> int:
     allowed = config.get("allowedHistoryNames") or []
     if allowed:
         lines.append("Names accepted despite a history word (AG-19): " + ", ".join(allowed) + ".")
+    patterns = config.get("allowedHistoryPatterns") or []
+    if patterns:
+        lines.append("Name patterns accepted despite a history word (AG-19, regular expressions): "
+                     + ", ".join(str(pattern) for pattern in patterns) + ".")
 
     lines.append("Before acting, check the real state of the project (files, git status). Your memory of earlier "
                  "turns never outranks these artifacts (AG-32).")

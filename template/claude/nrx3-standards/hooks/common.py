@@ -65,6 +65,7 @@ DEFAULT_CONFIG = {
     "workingDocs": {"references": None, "intent": None},
     "verifyCommands": [],
     "allowedHistoryNames": [],
+    "allowedHistoryPatterns": [],
     "sqlDialect": "tsql",
     "missingTool": "warn",
     "maxStopBlocks": 3,

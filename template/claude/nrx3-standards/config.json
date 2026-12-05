@@ -27,6 +27,7 @@
   },
   "verifyCommands": [],
   "allowedHistoryNames": [],
+  "allowedHistoryPatterns": [],
   "sqlDialect": "tsql",
   "missingTool": "warn",
   "maxStopBlocks": 3,

@@ -115,12 +115,30 @@ def is_new_file(root: Path, file: Path, timeout: int) -> bool:
     return code != 0
 
 
+def history_patterns(config: dict) -> tuple[list[re.Pattern], list[str]]:
+    """Compiled `allowedHistoryPatterns`, and one error per pattern that is not a valid regular expression."""
+    patterns: list[re.Pattern] = []
+    errors: list[str] = []
+    for pattern in config.get("allowedHistoryPatterns") or []:
+        try:
+            patterns.append(re.compile(pattern))
+        except (re.error, TypeError) as error:
+            errors.append(f"allowedHistoryPatterns: '{pattern}' is not a valid regular expression ({error})")
+    return patterns, errors
+
+
 def check(root: Path, files: list[Path], config: dict, timeout: int) -> tuple[list[str], list[str]]:
     """Returns (blocking findings, warnings)."""
     pre_release = config.get("lifecycle") != "released"
-    allowed = set(config.get("allowedHistoryNames") or [])
-    blocking: list[str] = []
+    allowed_names = set(config.get("allowedHistoryNames") or [])
+    patterns, pattern_errors = history_patterns(config)
+    # A broken pattern would silently stop accepting names the human meant to accept: the human must fix it.
+    blocking: list[str] = [f"{error} in .claude/nrx3-standards/config.json; ask the human to fix it"
+                           for error in pattern_errors]
     warnings: list[str] = []
+
+    def allowed(name: str) -> bool:
+        return name in allowed_names or any(p.search(name) for p in patterns)
 
     def history(finding: str) -> None:
         (blocking if pre_release else warnings).append(finding)
@@ -133,7 +151,7 @@ def check(root: Path, files: list[Path], config: dict, timeout: int) -> tuple[li
         elif is_new_file(root, file, timeout):
             stem = name.split(".")[0]
             word = history_word(stem)
-            if word and stem not in allowed:
+            if word and not allowed(stem):
                 history(f"{rel}: file name carries the history word '{word}' (AG-18, AG-19)")
 
     for file, lines in added_lines(root, files, timeout).items():
@@ -155,10 +173,10 @@ def check(root: Path, files: list[Path], config: dict, timeout: int) -> tuple[li
                                 f"{snippet}")
             for match in DECLARATION.finditer(line):
                 declared = match.group("a") or match.group("b") or match.group("d")
-                if not declared or declared in allowed:
+                if not declared or allowed(declared):
                     continue
                 word = history_word(declared, is_go_func=bool(match.group("b")) and file.suffix == ".go")
                 if word:
                     history(f"{rel}: '{declared}' carries the history word '{word}' (AG-18, AG-19; accepted names "
-                            f"go in allowedHistoryNames)")
+                            f"go in allowedHistoryNames or allowedHistoryPatterns)")
     return blocking, warnings

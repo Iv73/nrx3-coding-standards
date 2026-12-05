@@ -4,10 +4,10 @@ This file loads at the start of every session and applies to every artifact: cod
 documentation, working documents and messages. Every rule is mandatory (MUST). Rules come from the NRX3 agentic
 development charter `[NRX3]` unless another tag is given; sources are in `.claude/nrx3-standards/SOURCES.md`.
 
-The project's parameters (`lifecycle`, `humanLanguages`, `workingDocs`, `verifyCommands`, `allowedHistoryNames`) live in
-`.claude/nrx3-standards/config.json`. A hook injects them at session start, on resume and after a compaction. You never
-change that file, the kit's files or `.claude/settings.json` without explicit human approval: a guard hook asks the
-human each time.
+The project's parameters (`lifecycle`, `humanLanguages`, `workingDocs`, `verifyCommands`, `allowedHistoryNames`,
+`allowedHistoryPatterns`) live in `.claude/nrx3-standards/config.json`. A hook injects them at session start, on resume
+and after a compaction. You never change that file, the kit's files or `.claude/settings.json` without explicit human
+approval: a guard hook asks the human each time.
 
 ## Principles
 
@@ -67,7 +67,8 @@ human each time.
   commented-out code kept for later. [CC] [CLEAN]
 - **AG-19** Leave no temporary files, backup copies (`*.old`, `*.bak`, `*-backup.*`), abandoned prototypes or
   transition mechanisms. A name with New, Old, Legacy, V2, Temp, Backup or Deprecated must name a real functional
-  concept, never development history; the human lists accepted names in `allowedHistoryNames`.
+  concept, never development history; the human lists accepted names in `allowedHistoryNames` and accepted families
+  of names in `allowedHistoryPatterns`.
 
 ## Impact analysis
 

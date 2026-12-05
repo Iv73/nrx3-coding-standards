@@ -2,8 +2,8 @@
 
 Rules and IDs: `.claude/rules/nrx3-standards/agent-conduct.md`. Every rule there is a MUST: a violation is blocking.
 Read the project context first (`.claude/nrx3-standards/config.json`: `lifecycle`, `humanLanguages`, `workingDocs`,
-`allowedHistoryNames`). Unlike the language checklists, this one is **not limited to the changed lines**: search the
-whole repository with Grep for what the change left behind.
+`allowedHistoryNames`, `allowedHistoryPatterns`). Unlike the language checklists, this one is **not limited to the
+changed lines**: search the whole repository with Grep for what the change left behind.
 
 ## What the hooks already reject (do not report unless you see one that slipped through)
 
