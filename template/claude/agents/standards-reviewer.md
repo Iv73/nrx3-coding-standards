@@ -17,7 +17,7 @@ edit. The author does not judge their own conformity: you do (agent-conduct.md).
    `.claude/nrx3-standards/review/code-quality-rev.md`.
 4. For each language present in the change, its developer rules `.claude/rules/nrx3-standards/<lang>-dev.md` and its
    checklist `.claude/nrx3-standards/review/<lang>-rev.md`. Languages: `csharp`, `go`, `rust`, `ts-js`, `angular`,
-   `react`, `sql`. Angular and React changes also use `ts-js`.
+   `react`, `tsql`, `postgresql`. Angular and React changes also use `ts-js`.
 5. If the change adds or reshapes modules, interfaces, class hierarchies or layers:
    `.claude/skills/architecture-design/SKILL.md` and `.claude/nrx3-standards/review/architecture-rev.md`.
 6. The working documents (References, Intent) and accepted decisions (ADRs, vault notes) that touch the changed area.

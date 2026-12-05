@@ -21,7 +21,8 @@ CONFIG_PATH = KIT_DIR / "config.json"
 
 IS_WINDOWS = os.name == "nt"
 
-# File extension -> language key used in config.json "programmingLanguages".
+# File extension -> kind of file the hooks handle. ".sql" files are handled when the project enables "tsql" or
+# "postgresql" (config.json "programmingLanguages"); the SQLFluff dialect comes from "sqlDialect".
 EXTENSIONS = {
     ".cs": "csharp",
     ".go": "go",
@@ -108,7 +109,9 @@ def language_of(path: Path, config: dict) -> str | None:
     lang = EXTENSIONS.get(ext)
     if lang == "ts-js" and not languages & {"ts-js", "angular", "react"}:
         return None
-    if lang and lang != "ts-js" and lang not in languages:
+    if lang == "sql" and not languages & {"tsql", "postgresql"}:
+        return None
+    if lang and lang not in ("ts-js", "sql") and lang not in languages:
         return None
     if lang is None and ext in ANGULAR_EXTRA and "angular" in languages:
         return "ts-js"

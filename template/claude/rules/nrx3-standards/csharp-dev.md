@@ -81,8 +81,8 @@ based on the `dotnet/docs` file.
 
 ## Security
 
-- **CS-34** MUST: Follow Microsoft's .NET Secure Coding Guidelines. Database access is parameterized (see
-  `sql-dev.md`, SQL-12). [MS-CONV] [MS-SQLINJ]
+- **CS-34** MUST: Follow Microsoft's .NET Secure Coding Guidelines. Database access is parameterized (`tsql-dev.md`
+  TSQL-12, `postgresql-dev.md` PG-16). [MS-CONV] [MS-SQLINJ] [PG-PLPGSQL]
 
 ## Not covered by the sources
 

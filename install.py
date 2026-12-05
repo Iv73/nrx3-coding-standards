@@ -6,7 +6,8 @@
     python install.py --target <project folder> --lifecycle released          (agent conduct only, no language)
 
 --lifecycle is required: pre-release before the first delivery, released after (agent-conduct.md, AG-10).
-Languages: csharp, go, rust, ts-js, angular, react, sql (angular and react include ts-js).
+Languages: csharp, go, rust, ts-js, angular, react, tsql, postgresql (angular and react include ts-js; one SQL
+dialect per project: tsql for SQL Server, postgresql for PostgreSQL).
 
 What it does, and never more:
 - copies the kit's files into <project>/.claude/ (rules, skill, agent, review checklists, hooks); re-running updates
@@ -35,13 +36,15 @@ KIT = Path(__file__).resolve().parent
 TEMPLATE = KIT / "template" / "claude"  # installed as <project>/.claude
 TOOL_CONFIGS = KIT / "tool-configs"
 
-ALL_LANGS = ["csharp", "go", "rust", "ts-js", "angular", "react", "sql"]
+ALL_LANGS = ["csharp", "go", "rust", "ts-js", "angular", "react", "tsql", "postgresql"]
+SQL_DIALECTS = {"tsql": "tsql", "postgresql": "postgres"}  # kit language -> SQLFluff dialect
 EXTENSIONS = {
     "csharp": ["cs"],
     "go": ["go"],
     "rust": ["rs"],
     "ts-js": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"],
-    "sql": ["sql"],
+    "tsql": ["sql"],
+    "postgresql": ["sql"],
 }
 HOOK_MARKER = "nrx3-standards/hooks/launch.sh"
 
@@ -49,7 +52,8 @@ HOOK_MARKER = "nrx3-standards/hooks/launch.sh"
 TOOL_FILES = [
     ("csharp", "csharp/.editorconfig", ".editorconfig", [".editorconfig"]),
     ("rust", "rust/rustfmt.toml", "rustfmt.toml", ["rustfmt.toml", ".rustfmt.toml"]),
-    ("sql", "sql/.sqlfluff", ".sqlfluff", [".sqlfluff", "setup.cfg", "tox.ini", "pyproject.toml"]),
+    ("tsql", "tsql/.sqlfluff", ".sqlfluff", [".sqlfluff", "setup.cfg", "tox.ini", "pyproject.toml"]),
+    ("postgresql", "postgresql/.sqlfluff", ".sqlfluff", [".sqlfluff", "setup.cfg", "tox.ini", "pyproject.toml"]),
 ]
 ESLINT_NAMES = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts",
                 "eslint.config.mts", "eslint.config.cts", ".eslintrc", ".eslintrc.js", ".eslintrc.cjs",
@@ -88,6 +92,8 @@ def parse_langs(raw: str) -> list[str]:
     unknown = [l for l in langs if l not in ALL_LANGS]
     if unknown:
         sys.exit(f"Unknown language(s): {', '.join(unknown)}. Choose from: {', '.join(ALL_LANGS)}")
+    if {"tsql", "postgresql"} <= set(langs):
+        sys.exit("Choose one SQL dialect per project: tsql or postgresql. Both rule files apply to every .sql file.")
     if {"angular", "react"} & set(langs) and "ts-js" not in langs:
         langs.append("ts-js")
     return [l for l in ALL_LANGS if l in langs]
@@ -145,6 +151,9 @@ def install_config(inst: Installer, langs: list[str], lifecycle: str) -> None:
             sys.exit(f"{dest} is not valid JSON: fix or remove it, then run again.")
     config["programmingLanguages"] = langs
     config["lifecycle"] = lifecycle
+    for lang, dialect in SQL_DIALECTS.items():
+        if lang in langs:
+            config["sqlDialect"] = dialect
     note = f"(lifecycle: {lifecycle}; languages: {', '.join(langs) or 'none'})"
     inst.write(dest, json.dumps(config, indent=2) + "\n", note)
 
@@ -213,7 +222,7 @@ def install_tool_configs(inst: Installer, langs: list[str], web_dir: Path) -> No
         if lang not in langs:
             continue
         found = [m for m in markers if (inst.target / m).exists()]
-        if found and (lang != "sql" or ".sqlfluff" in found or _sqlfluff_in(inst.target, found)):
+        if found and (lang not in SQL_DIALECTS or ".sqlfluff" in found or _sqlfluff_in(inst.target, found)):
             inst.skip(name, f"project already has {found[0]}; compare with tool-configs/{src}")
         else:
             inst.copy(TOOL_CONFIGS / src, inst.target / name, "(tool config)")
@@ -250,7 +259,8 @@ NEXT_STEPS = {
     "ts-js": "TS/JS: npm install --save-dev eslint @eslint/js typescript typescript-eslint prettier",
     "angular": "Angular: ng add angular-eslint, then add the NRX3 rules block (tool-configs/ts-js/eslint.config.mjs).",
     "react": "React: npm install --save-dev eslint-plugin-react-hooks",
-    "sql": "SQL: pip install sqlfluff",
+    "tsql": "SQL Server: pip install sqlfluff",
+    "postgresql": "PostgreSQL: pip install sqlfluff",
 }
 
 

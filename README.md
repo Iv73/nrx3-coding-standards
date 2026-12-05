@@ -1,7 +1,7 @@
 # NRX3 coding standards kit
 
 Standards that Claude Code agents follow when they write and review code: an agent-conduct charter for every
-project, and coding standards for **C#, Go, Rust, TypeScript/JavaScript, Angular, React and SQL (T-SQL)**. One copy
+project, and coding standards for **C#, Go, Rust, TypeScript/JavaScript, Angular, React and SQL (SQL Server T-SQL, PostgreSQL)**. One copy
 goes into each project.
 
 ## Four levels
@@ -10,7 +10,7 @@ goes into each project.
 |---|---|---|---|
 | 0. Agent conduct | NRX3 agentic development charter: coherence, lifecycle, languages, no orphans, no workarounds, scope, honest reporting, Definition of Done | `.claude/rules/nrx3-standards/agent-conduct.md` (AG-xx), loaded at every session | `review/agent-conduct-rev.md` |
 | 1. Code quality | Clean Code, Code Complete, The Pragmatic Programmer | `.claude/rules/nrx3-standards/code-quality.md` (CQ-xx) | `review/code-quality-rev.md` |
-| 2. Language rules | Microsoft (C#, T-SQL), Google (Go, Rust, TS/JS), Angular, React | `.claude/rules/nrx3-standards/<lang>-dev.md` | `review/<lang>-rev.md` |
+| 2. Language rules | Microsoft (C#, T-SQL), Google (Go, Rust, TS/JS), Angular, React, PostgreSQL manual and wiki | `.claude/rules/nrx3-standards/<lang>-dev.md` | `review/<lang>-rev.md` |
 | 3. Architecture and design | SOLID, coupling, boundaries, ADRs | skill `.claude/skills/architecture-design/` (AR-xx) | `review/architecture-rev.md` |
 
 Every rule has an ID (`AG-16`, `CS-21`, `GO-14`, `RX-08`...), a strength (MUST blocks a review, SHOULD needs a
@@ -75,7 +75,8 @@ Installer options, for both cases below:
 
 - `--lifecycle pre-release|released` (required): `pre-release` until the first delivery, `released` after. This is a
   human decision; re-run the installer with `released` on the day of the first delivery.
-- `--langs`: any of `csharp, go, rust, ts-js, angular, react, sql` (Angular and React add `ts-js`). Optional: without
+- `--langs`: any of `csharp, go, rust, ts-js, angular, react, tsql, postgresql` (Angular and React add `ts-js`;
+  one SQL dialect per project: `tsql` for SQL Server, `postgresql` for PostgreSQL). Optional: without
   it, only the agent-conduct level is installed (a project with no code, or in a language the kit does not cover).
 - `--web-dir frontend`: where the web app's `package.json` is, when it is not at the project root.
 - `--angular-paths "client/src/**/*.ts,client/src/**/*.html"`: where Angular files are (default `src/...`).
@@ -118,7 +119,7 @@ This is an example, not a default: every project chooses its own languages and d
 2. Install the kit:
 
    ```
-   python C:\tools\nrx3-coding-standards\install.py --target C:\path\to\project --lifecycle pre-release --langs csharp,angular,sql
+   python C:\tools\nrx3-coding-standards\install.py --target C:\path\to\project --lifecycle pre-release --langs csharp,angular,tsql
    ```
 
 3. Set the project parameters (section "Project parameters"): languages per category, working documents, build and
@@ -140,7 +141,7 @@ request, so the team sees every change.
 2. **Dry run first:**
 
    ```
-   python C:\tools\nrx3-coding-standards\install.py --target C:\path\to\project --lifecycle released --langs csharp,react,sql --dry-run
+   python C:\tools\nrx3-coding-standards\install.py --target C:\path\to\project --lifecycle released --langs go,react,postgresql --dry-run
    ```
 
    `--lifecycle`: `released` if the product is already delivered to users, `pre-release` if it is still being built.
@@ -184,7 +185,8 @@ options. Kit files are replaced; your project parameters, your `settings.json` a
 | TS/JS | `npm i -D eslint @eslint/js typescript typescript-eslint prettier` | `eslint.config.mjs`, `.prettierrc.json` |
 | Angular | `ng add angular-eslint`, then add the NRX3 rules block from `tool-configs/ts-js/eslint.config.mjs` | `.prettierrc.json` |
 | React | `npm i -D eslint-plugin-react-hooks` (+ TS/JS tools) | `eslint.config.mjs` with react-hooks, `.prettierrc.json` |
-| SQL | `pip install sqlfluff` | `.sqlfluff` (T-SQL) |
+| SQL Server (T-SQL) | `pip install sqlfluff` | `.sqlfluff` (dialect `tsql`) |
+| PostgreSQL | `pip install sqlfluff` | `.sqlfluff` (dialect `postgres`) |
 
 A missing tool is reported once per session and does not block, unless `missingTool` is `block` in the config.
 
@@ -198,7 +200,7 @@ A missing tool is reported once per session and does not block, unless `missingT
 | `workingDocs` | `null` | Paths of the References and Intent documents (`[]` for none) |
 | `verifyCommands` | `[]` | Build and test commands run by the stop hook (`name`, `command`, optional `cwd`) |
 | `allowedHistoryNames` | `[]` | Names accepted despite a history word (`ApiV2Client` for a real v2 API, say) |
-| `sqlDialect` | `tsql` | Used when the project has no `.sqlfluff` |
+| `sqlDialect` | set by the installer: `tsql` or `postgres` | SQLFluff dialect, used when the project has no `.sqlfluff` |
 | `missingTool` | `warn` | `block` to refuse to stop when a check's tool is missing |
 | `maxStopBlocks` | `3` | Refusals in a row before Claude may stop (Claude Code itself caps at 8) |
 | `typeCheck` | `false` | Also run `tsc --noEmit -p tsconfig.json` (turn on if nothing else type-checks before a PR) |
@@ -236,7 +238,7 @@ A missing tool is reported once per session and does not block, unless `missingT
 - No published study measures this setup (rules plus hooks plus reviewer). It is built on Claude Code's documented
   mechanisms and the sources in SOURCES.md, and should be measured on real projects.
 - Tested on Linux with Go 1.24, Rust 1.97, SQLFluff 4.6, ESLint, typescript-eslint, eslint-plugin-react-hooks and
-  Prettier (all 53 tests green). The C# hooks were tested with a stand-in for `dotnet`, because the .NET SDK was not
+  Prettier (all 58 tests green). The C# hooks were tested with a stand-in for `dotnet`, because the .NET SDK was not
   available in the test environment: run the tests on a machine with the SDK, and on Windows, before relying on them.
 
 ## License

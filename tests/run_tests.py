@@ -118,7 +118,7 @@ def test_installer(tmp: Path, env: dict) -> Project:
     write(root / ".claude" / "settings.json", '{"permissions": {"deny": ["Read(./.env)"]}}')
 
     code, out, err = sh([sys.executable, str(KIT / "install.py"), "--target", str(root),
-                         "--lifecycle", "pre-release", "--langs", "csharp,go,rust,react,sql"], KIT, env=env)
+                         "--lifecycle", "pre-release", "--langs", "csharp,go,rust,react,tsql"], KIT, env=env)
     expect("installer runs", code == 0, out + err)
     settings = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
     expect("installer keeps existing settings", settings.get("permissions", {}).get("deny") == ["Read(./.env)"],
@@ -126,18 +126,18 @@ def test_installer(tmp: Path, env: dict) -> Project:
     expect("installer adds the SessionStart, PreToolUse, PostToolUse and Stop hooks",
            {"SessionStart", "PreToolUse", "PostToolUse", "Stop"} <= set(settings.get("hooks", {})), json.dumps(settings))
     sh([sys.executable, str(KIT / "install.py"), "--target", str(root), "--lifecycle", "pre-release",
-        "--langs", "csharp,go,rust,react,sql"], KIT, env=env)
+        "--langs", "csharp,go,rust,react,tsql"], KIT, env=env)
     settings = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
     expect("installer is idempotent (no duplicate hooks)", len(settings["hooks"]["Stop"]) == 1,
            json.dumps(settings["hooks"]))
     rules = root / ".claude" / "rules" / "nrx3-standards"
     expected = {"agent-conduct.md", "code-quality.md", "csharp-dev.md", "go-dev.md", "rust-dev.md", "ts-js-dev.md", "react-dev.md",
-                "sql-dev.md"}
+                "tsql-dev.md"}
     expect("installer copies only the chosen languages", {p.name for p in rules.glob("*.md")} == expected,
            str(sorted(p.name for p in rules.glob("*.md"))))
     config = json.loads((root / ".claude" / "nrx3-standards" / "config.json").read_text(encoding="utf-8"))
     expect("config lists languages (react adds ts-js)",
-           config["programmingLanguages"] == ["csharp", "go", "rust", "ts-js", "react", "sql"],
+           config["programmingLanguages"] == ["csharp", "go", "rust", "ts-js", "react", "tsql"],
            str(config["programmingLanguages"]))
     expect("config records the lifecycle given to the installer", config["lifecycle"] == "pre-release",
            str(config["lifecycle"]))
@@ -152,6 +152,10 @@ def test_installer(tmp: Path, env: dict) -> Project:
     bare_rules = {p.name for p in (bare / ".claude" / "rules" / "nrx3-standards").glob("*.md")}
     expect("installer without --langs installs agent conduct only", bare_rules == {"agent-conduct.md"},
            str(sorted(bare_rules)))
+    code, out, err = sh([sys.executable, str(KIT / "install.py"), "--target", str(bare), "--lifecycle", "released",
+                         "--langs", "tsql,postgresql"], KIT, env=env)
+    expect("installer refuses two SQL dialects in one project", code != 0 and "one SQL dialect" in (out + err),
+           out + err)
     for name in [".editorconfig", "rustfmt.toml", ".sqlfluff", "eslint.config.mjs", ".prettierrc.json"]:
         expect(f"installer adds tool config {name}", (root / name).exists())
     return Project(root, env)
@@ -402,6 +406,33 @@ def test_charter_checks(p: Project) -> None:
     p.git_reset()
 
 
+def test_postgresql(tmp: Path, env: dict) -> None:
+    root = tmp / "pg-project"
+    root.mkdir()
+    for cmd in (["git", "init", "-q"], ["git", "config", "user.email", "test@example.com"],
+                ["git", "config", "user.name", "test"]):
+        sh(cmd, root, env=env)
+    sh([sys.executable, str(KIT / "install.py"), "--target", str(root), "--lifecycle", "pre-release",
+        "--langs", "postgresql"], KIT, env=env)
+    rules = {p.name for p in (root / ".claude" / "rules" / "nrx3-standards").glob("*.md")}
+    config = json.loads((root / ".claude" / "nrx3-standards" / "config.json").read_text(encoding="utf-8"))
+    sqlfluff_cfg = (root / ".sqlfluff").read_text(encoding="utf-8") if (root / ".sqlfluff").exists() else ""
+    expect("postgresql: installer copies postgresql-dev.md, not tsql-dev.md",
+           "postgresql-dev.md" in rules and "tsql-dev.md" not in rules, str(sorted(rules)))
+    expect("postgresql: dialect postgres in config and .sqlfluff",
+           config.get("sqlDialect") == "postgres" and "dialect = postgres" in sqlfluff_cfg, sqlfluff_cfg)
+    if not shutil.which("sqlfluff", path=env.get("PATH")):
+        return record("SKIP", "postgresql lint", "sqlfluff not on PATH (pip install sqlfluff)")
+    p = Project(root, env)
+    p.git_reset()
+    write(root / "db" / "q.sql", "SELECT now()::date AS today, id FROM app.orders\nwhere id > 0;\n")
+    code, _, err = p.check(session())
+    expect("postgresql: stop hook blocks on sqlfluff finding (postgres dialect)", code == 2 and "sqlfluff" in err, err)
+    write(root / "db" / "q.sql", "SELECT\n    id,\n    now()::date AS today\nFROM app.orders\nWHERE id > 0;\n")
+    code, out, err = p.check(session())
+    expect("postgresql: PostgreSQL-only syntax (::) passes with the postgres dialect", code == 0, out + err)
+
+
 def main() -> None:
     keep = "--keep" in sys.argv
     tmp = Path(tempfile.mkdtemp(prefix="nrx3-kit-test-"))
@@ -419,6 +450,7 @@ def main() -> None:
         test_ts(project)
         test_csharp_with_shim(project, tmp)
         test_missing_tool(project)
+        test_postgresql(tmp, env)
     finally:
         if keep:
             print(f"\nScratch project kept: {tmp}")

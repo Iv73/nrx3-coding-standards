@@ -103,7 +103,7 @@ human each time.
   | C# | `[SuppressMessage("...", "...", Justification = "reason")]` or `#pragma warning disable CA1234 // reason` |
   | Rust | `#[allow(lint_name, reason = "reason")]` or `#[expect(lint_name, reason = "reason")]` |
   | TS/JS | `// eslint-disable-next-line rule-name -- reason` (`@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`: never, TS-28) |
-  | SQL | `-- noqa: RULE -- reason` |
+  | SQL (T-SQL, PostgreSQL) | `-- noqa: RULE -- reason` |
   | Go | `//nolint:linter // reason` |
 
 - **AG-28** Tell the human about every real limitation.

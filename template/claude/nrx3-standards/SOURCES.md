@@ -1,7 +1,7 @@
 # NRX3 coding standards: sources
 
 Every rule in the kit carries a tag naming its source. All sources were opened and read on **2026-12-05**, from the
-pages below or their public source repositories. Mention them to the client when setting up a project (NRX3 method,
+pages below or their public source repositories (PostgreSQL manual: documentation sources of versions 18 and 19). Mention them to the client when setting up a project (NRX3 method,
 rule 0.7).
 
 ## How rules were derived
@@ -39,6 +39,14 @@ rule 0.7).
 | MS-PROC | Microsoft, CREATE PROCEDURE (Transact-SQL), Best practices: <https://learn.microsoft.com/en-us/sql/t-sql/statements/create-procedure-transact-sql> | SQL |
 | MS-TSQLCONV | Microsoft, Transact-SQL syntax conventions: <https://learn.microsoft.com/en-us/sql/t-sql/language-elements/transact-sql-syntax-conventions-transact-sql> | SQL: schema names, semicolons, `N` prefix only (see below) |
 | MS-SQLINJ | Microsoft, SQL injection: <https://learn.microsoft.com/en-us/sql/relational-databases/security/sql-injection> | SQL and data access |
+| PG-SYNTAX | PostgreSQL manual, Lexical structure (identifiers and case folding): <https://www.postgresql.org/docs/current/sql-syntax-lexical.html> | PostgreSQL names |
+| PG-SCHEMAS | PostgreSQL manual, Schemas, usage patterns and `search_path`: <https://www.postgresql.org/docs/current/ddl-schemas.html> | PostgreSQL schemas and privileges |
+| PG-FUNC | PostgreSQL manual, CREATE FUNCTION, "Writing SECURITY DEFINER Functions Safely": <https://www.postgresql.org/docs/current/sql-createfunction.html> | PostgreSQL function security |
+| PG-PLPGSQL | PostgreSQL manual, PL/pgSQL: executing dynamic commands and trapping errors: <https://www.postgresql.org/docs/current/plpgsql-statements.html>, <https://www.postgresql.org/docs/current/plpgsql-control-structures.html> | PostgreSQL dynamic SQL, `EXCEPTION` blocks |
+| PG-TYPES | PostgreSQL manual, character types and date/time types: <https://www.postgresql.org/docs/current/datatype-character.html>, <https://www.postgresql.org/docs/current/datatype-datetime.html> | PostgreSQL types |
+| PG-IDENTITY | PostgreSQL manual, Identity columns: <https://www.postgresql.org/docs/current/ddl-identity-columns.html> | PostgreSQL generated keys |
+| PG-FK | PostgreSQL manual, Constraints, foreign keys (index on referencing columns): <https://www.postgresql.org/docs/current/ddl-constraints.html> | PostgreSQL foreign keys |
+| PG-WIKI | PostgreSQL wiki, "Don't Do This" (community-maintained, last edited 2026-11-11): <https://wiki.postgresql.org/wiki/Don%27t_Do_This> | PostgreSQL types, queries, design, access |
 | RUST-LINT | Rust Reference, lint reasons (`reason = "..."`) and `#[expect]`: <https://doc.rust-lang.org/reference/attributes/diagnostics.html>; stabilised by <https://github.com/rust-lang/rust/pull/120924> | AG-27, Rust form |
 | ESLINT-DESC | ESLint, configuring rules: description after `--` in disable comments: <https://eslint.org/docs/latest/use/configure/rules> | AG-27, TS/JS form |
 
@@ -51,7 +59,7 @@ rule 0.7).
 | `eslint.config.mjs` | typescript-eslint quickstart: <https://typescript-eslint.io/getting-started/>; React preset: REACT-LINT. The rules block mapping kit rule IDs to ESLint rules is the kit's. |
 | Angular ESLint | angular-eslint (`ng add angular-eslint`): <https://github.com/angular-eslint/angular-eslint> |
 | `rustfmt.toml` | Options listed in RUST, "Use the appropriate formatting tool" |
-| `.sqlfluff` | SQLFluff: <https://github.com/sqlfluff/sqlfluff> (T-SQL dialect; behaviour checked with sqlfluff 4.6.0) |
+| `.sqlfluff` | SQLFluff: <https://github.com/sqlfluff/sqlfluff> (`tsql` and `postgres` dialects; behaviour checked with sqlfluff 4.6.0) |
 | `.prettierrc.json` | Kit choice matching GTS (single quotes, semicolons) and GJS (+2 indentation) |
 
 ## Sources of the mechanism (how Claude follows the kit)
@@ -81,5 +89,7 @@ rule 0.7).
 
 - No published design-pattern catalogue was among the chosen sources: AR-12 asks for a stated reason instead.
 - C#: nullable reference types, logging, DI container, solution layout.
-- SQL: naming of tables, columns, keys and procedures; keyword case (SQLFluff defaults apply).
+- SQL Server: naming of tables, columns, keys and procedures; keyword case (SQLFluff defaults apply).
+- PostgreSQL: explicit transactions, `SELECT *` and naming beyond lower case with underscores: the PostgreSQL sources
+  read give no rule; decide per project.
 - TypeScript: file naming outside Angular (Google's guide uses its own internal conventions).

@@ -1,0 +1,5 @@
+# NRX3 standards: SQLFluff configuration (https://github.com/sqlfluff/sqlfluff).
+# Dialect: PostgreSQL. Layout rules are SQLFluff's defaults: the PostgreSQL manual publishes no layout guide
+# (see postgresql-dev.md). Adjust the rules here as a project decision, not file by file.
+[sqlfluff]
+dialect = postgres
