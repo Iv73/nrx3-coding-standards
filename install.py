@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """Install or update the NRX3 coding standards kit in a project.
 
-    python install.py --target <project folder> --langs csharp,angular,sql
-    python install.py --target <project folder> --langs react --web-dir frontend
+    python install.py --target <project folder> --lifecycle pre-release --langs csharp,angular,sql
+    python install.py --target <project folder> --lifecycle released --langs react --web-dir frontend
+    python install.py --target <project folder> --lifecycle released          (agent conduct only, no language)
 
+--lifecycle is required: pre-release before the first delivery, released after (agent-conduct.md, AG-10).
 Languages: csharp, go, rust, ts-js, angular, react, sql (angular and react include ts-js).
 
 What it does, and never more:
 - copies the kit's files into <project>/.claude/ (rules, skill, agent, review checklists, hooks); re-running updates
   them, since they belong to the kit;
-- writes <project>/.claude/nrx3-standards/config.json (keeps your other settings when it already exists);
-- adds the two hooks to <project>/.claude/settings.json, after saving a backup, unless they are already there;
-- adds one line to <project>/.gitattributes so the hook launcher keeps LF line endings;
+- writes <project>/.claude/nrx3-standards/config.json with the lifecycle and languages given here, and keeps every
+  other project parameter when the file already exists;
+- adds the four hooks to <project>/.claude/settings.json, after saving a backup, unless they are already there;
+- adds one line to <project>/.gitattributes so the hook launcher keeps LF line endings, and two lines to
+  <project>/.gitignore (personal settings, settings backups);
 - copies a tool configuration (.editorconfig, eslint.config.mjs, .prettierrc.json, rustfmt.toml, .sqlfluff) only when
   the project has none of that kind.
 It never deletes a file. Use --dry-run to see what it would do.
@@ -80,7 +84,7 @@ class Installer:
 
 
 def parse_langs(raw: str) -> list[str]:
-    langs = [l.strip().lower() for l in raw.split(",") if l.strip()]
+    langs = [l.strip().lower() for l in (raw or "").split(",") if l.strip()]
     unknown = [l for l in langs if l not in ALL_LANGS]
     if unknown:
         sys.exit(f"Unknown language(s): {', '.join(unknown)}. Choose from: {', '.join(ALL_LANGS)}")
@@ -100,12 +104,16 @@ def install_kit_files(inst: Installer, langs: list[str], angular_paths: list[str
     review_src = TEMPLATE / "nrx3-standards" / "review"
     review_dst = inst.target / ".claude" / "nrx3-standards" / "review"
 
-    exts = sorted({e for l in langs for e in EXTENSIONS.get(l, [])})
-    quality = (rules_src / "code-quality.md").read_text(encoding="utf-8")
-    pattern = "**/*.{" + ",".join(exts) + "}" if len(exts) > 1 else "**/*." + exts[0]
-    inst.write(rules_dst / "code-quality.md", set_paths(quality, [pattern]), "(level 1)")
-    inst.copy(review_src / "code-quality-rev.md", review_dst / "code-quality-rev.md")
+    inst.copy(rules_src / "agent-conduct.md", rules_dst / "agent-conduct.md", "(level 0, always loaded)")
+    inst.copy(review_src / "agent-conduct-rev.md", review_dst / "agent-conduct-rev.md")
     inst.copy(review_src / "architecture-rev.md", review_dst / "architecture-rev.md")
+
+    exts = sorted({e for l in langs for e in EXTENSIONS.get(l, [])})
+    if exts:
+        quality = (rules_src / "code-quality.md").read_text(encoding="utf-8")
+        pattern = "**/*.{" + ",".join(exts) + "}" if len(exts) > 1 else "**/*." + exts[0]
+        inst.write(rules_dst / "code-quality.md", set_paths(quality, [pattern]), "(level 1)")
+        inst.copy(review_src / "code-quality-rev.md", review_dst / "code-quality-rev.md")
 
     for lang in langs:
         dev = (rules_src / f"{lang}-dev.md").read_text(encoding="utf-8")
@@ -127,7 +135,7 @@ def install_kit_files(inst: Installer, langs: list[str], angular_paths: list[str
             inst.copy(hook, kit_dst / "hooks" / hook.name)
 
 
-def install_config(inst: Installer, langs: list[str]) -> None:
+def install_config(inst: Installer, langs: list[str], lifecycle: str) -> None:
     dest = inst.target / ".claude" / "nrx3-standards" / "config.json"
     config = json.loads((TEMPLATE / "nrx3-standards" / "config.json").read_text(encoding="utf-8"))
     if dest.exists():
@@ -135,8 +143,10 @@ def install_config(inst: Installer, langs: list[str]) -> None:
             config.update(json.loads(dest.read_text(encoding="utf-8")))
         except json.JSONDecodeError:
             sys.exit(f"{dest} is not valid JSON: fix or remove it, then run again.")
-    config["languages"] = langs
-    inst.write(dest, json.dumps(config, indent=2) + "\n", "(languages: " + ", ".join(langs) + ")")
+    config["programmingLanguages"] = langs
+    config["lifecycle"] = lifecycle
+    note = f"(lifecycle: {lifecycle}; languages: {', '.join(langs) or 'none'})"
+    inst.write(dest, json.dumps(config, indent=2) + "\n", note)
 
 
 def install_hooks(inst: Installer) -> None:
@@ -167,6 +177,23 @@ def install_hooks(inst: Installer) -> None:
 
 
 GITATTRIBUTES_LINE = ".claude/nrx3-standards/hooks/*.sh text eol=lf"
+
+
+GITIGNORE_LINES = [".claude/settings.local.json", ".claude/settings.json.bak-*"]
+
+
+def install_gitignore(inst: Installer) -> None:
+    """Personal settings and the installer's own settings backups stay out of Git and out of the stop checks."""
+    dest = inst.target / ".gitignore"
+    current = dest.read_text(encoding="utf-8") if dest.exists() else ""
+    missing = [line for line in GITIGNORE_LINES if line not in current.splitlines()]
+    if not missing:
+        inst.skip(".gitignore", "NRX3 lines already present")
+        return
+    content = current + ("" if current.endswith("\n") or not current else "\n") + \
+        "# NRX3 standards: personal Claude Code settings and settings backups made by the installer\n" + \
+        "\n".join(missing) + "\n"
+    inst.write(dest, content, "(personal settings, settings backups)")
 
 
 def install_gitattributes(inst: Installer) -> None:
@@ -230,7 +257,9 @@ NEXT_STEPS = {
 def main() -> None:
     parser = argparse.ArgumentParser(description="Install the NRX3 coding standards kit in a project.")
     parser.add_argument("--target", required=True, help="project root folder")
-    parser.add_argument("--langs", required=True, help="comma-separated: " + ",".join(ALL_LANGS))
+    parser.add_argument("--lifecycle", required=True, choices=["pre-release", "released"],
+                        help="pre-release before the first delivery, released after (a human decision)")
+    parser.add_argument("--langs", default="", help="comma-separated, optional: " + ",".join(ALL_LANGS))
     parser.add_argument("--angular-paths", default="src/**/*.ts,src/**/*.html",
                         help="globs for Angular files, relative to the project root (default: %(default)s)")
     parser.add_argument("--web-dir", default=".", help="folder of the web app's package.json, relative to target")
@@ -248,17 +277,21 @@ def main() -> None:
 
     inst = Installer(target, args.dry_run)
     install_kit_files(inst, langs, angular_paths)
-    install_config(inst, langs)
+    install_config(inst, langs, args.lifecycle)
     install_hooks(inst)
+    install_gitignore(inst)
     install_gitattributes(inst)
     install_tool_configs(inst, langs, web_dir)
 
     print(("DRY RUN, nothing written. " if args.dry_run else "") + f"NRX3 standards kit -> {target}")
     print("\n".join("  " + line for line in inst.log))
-    print("\nTools the hooks use (missing tools are reported, not installed):")
-    for lang in langs:
-        print("  - " + NEXT_STEPS[lang])
-    print("\nThen: commit .claude/ and the tool configs, and run the hook tests in the README on this machine.")
+    if langs:
+        print("\nTools the hooks use (missing tools are reported, not installed):")
+        for lang in langs:
+            print("  - " + NEXT_STEPS[lang])
+    print("\nNext: set the project parameters in .claude/nrx3-standards/config.json (humanLanguages, workingDocs,"
+          " verifyCommands), or let Claude ask you for them at the first session. Then commit .claude/ and the tool"
+          " configs, and run the hook tests in the README on this machine.")
 
 
 if __name__ == "__main__":

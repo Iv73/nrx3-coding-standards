@@ -5,8 +5,10 @@ description: NRX3 standards, level 3. Architecture and design principles (SOLID,
 
 # NRX3 standards, level 3: architecture and design principles
 
-Level 1 (code quality) and level 2 (language rules) load on their own when you touch code. This skill covers the
-decisions above a single function: how responsibilities, modules and dependencies are arranged.
+Level 0 (agent conduct) loads at every session; level 1 (code quality) and level 2 (language rules) load on their own
+when you touch code. This skill covers the decisions above a single function: how responsibilities, modules and
+dependencies are arranged. Simplicity and abstractions only for a present need are ruled once, in `agent-conduct.md`
+(AG-29, AG-30); they apply to every design below.
 
 MUST and SHOULD mean the same as in `.claude/rules/nrx3-standards/code-quality.md`. Sources are in
 `.claude/nrx3-standards/SOURCES.md`; `[NRX3]` marks a kit decision not taken from a published source.
@@ -23,7 +25,8 @@ MUST and SHOULD mean the same as in `.claude/rules/nrx3-standards/code-quality.m
 - **AR-01** SHOULD: **Single responsibility.** A class or module has one reason to change. When you can name two
   unrelated reasons, split it.
 - **AR-02** SHOULD: **Open/closed.** Add behaviour by adding code (a new implementation, a new handler), not by
-  editing a growing conditional in existing code, where the variation is expected to recur.
+  editing a growing conditional in existing code, where the variation already recurs (AG-29: not for a hypothetical
+  one).
 - **AR-03** MUST: **Liskov substitution.** A subtype must work wherever its base type is used, with no surprise:
   no stronger preconditions, no weaker guarantees, no "not supported" overrides.
 - **AR-04** SHOULD: **Interface segregation.** No client depends on methods it does not use. Prefer several small
@@ -43,40 +46,34 @@ MUST and SHOULD mean the same as in `.claude/rules/nrx3-standards/code-quality.m
   them can be reversed ("there are no final decisions"). [PP]
 - **AR-10** SHOULD: Keep configurable data at high levels and pass it down. Configure, don't integrate: values that
   change between environments live in configuration, not in code. [CLEAN] [PP]
-- **AR-11** SHOULD: Avoid over-configurability: do not make something configurable before someone needs it.
-  [CLEAN]
 
 ## 3. Abstractions and patterns
 
-- **AR-12** SHOULD: Create an interface, trait or abstract type only for a present need (two implementations, a test
-  double at a boundary, generic code), not "for later". This is the Go and Rust guides' explicit position, and it
-  balances AR-02. [GO-DEC] [RUST]
-- **AR-13** SHOULD: Name abstractions after the behaviour they provide, not after a pattern ("service",
+- **AR-11** SHOULD: Name abstractions after the behaviour they provide, not after a pattern ("service",
   "repository", "manager") unless the project's ADRs set that vocabulary. [GO-DEC]
-- **AR-14** SHOULD: Use a named design pattern only when it solves a problem the code has now. Say which pattern
+- **AR-12** SHOULD: Use a named design pattern only when it solves a problem the code has now. Say which pattern
   and why in the pull request, so the reviewer can judge the fit. [NRX3]
-- **AR-15** SHOULD: Prefer polymorphism over type-switching conditionals when the set of variants grows. [CLEAN]
-- **AR-16** SHOULD: Abstractions live longer than details: put the stable concept in code and the volatile detail
+- **AR-13** SHOULD: Abstractions live longer than details: put the stable concept in code and the volatile detail
   in data or configuration. [PP]
 
 ## 4. Testability
 
-- **AR-17** MUST: Design to test. Business rules can be tested without a database, a network or a UI: they receive
+- **AR-14** MUST: Design to test. Business rules can be tested without a database, a network or a UI: they receive
   their dependencies (injection, parameters), they do not reach for them. [PP] [CLEAN]
-- **AR-18** SHOULD: A dependency that depends on time, randomness or the environment is injected, so tests control
+- **AR-15** SHOULD: A dependency that depends on time, randomness or the environment is injected, so tests control
   it. [NRX3]
 
 ## 5. Recording decisions
 
-- **AR-19** MUST: A design choice that is costly to reverse, or that other modules must follow, is proposed as an
+- **AR-16** MUST: A design choice that is costly to reverse, or that other modules must follow, is proposed as an
   ADR to the product owner before it spreads in code. Agents never accept an ADR themselves. [ADR] [NRX3]
 
 ## How to apply it
 
 1. Read the decisions that touch the area (AR-00).
 2. List the responsibilities involved and where each one will live.
-3. Check the plan against AR-01 to AR-18 and write the deviations down with their reasons.
-4. If a new decision is needed (AR-19), stop and propose it; do not build on an unaccepted decision.
+3. Check the plan against AR-01 to AR-15 and write the deviations down with their reasons.
+4. If a new decision is needed (AR-16), stop and propose it; do not build on an unaccepted decision.
 5. In the pull request, add a short **Design** section: responsibilities, boundaries, patterns used and why.
 
 The reviewer checks the same rules with `.claude/nrx3-standards/review/architecture-rev.md`.

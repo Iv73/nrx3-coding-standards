@@ -21,7 +21,7 @@ CONFIG_PATH = KIT_DIR / "config.json"
 
 IS_WINDOWS = os.name == "nt"
 
-# File extension -> language key used in config.json "languages".
+# File extension -> language key used in config.json "programmingLanguages".
 EXTENSIONS = {
     ".cs": "csharp",
     ".go": "go",
@@ -33,8 +33,37 @@ EXTENSIONS = {
 # Web files formatted by Prettier and linted by ESLint only in Angular projects (templates and styles).
 ANGULAR_EXTRA = {".html", ".css", ".scss"}
 
+# Language categories of the charter (agent-conduct.md, AG-06), in display order.
+HUMAN_LANGUAGE_CATEGORIES = {
+    "code": "code and identifiers",
+    "comments": "comments in code",
+    "tests": "automated tests",
+    "references": "working documents: References",
+    "intent": "working documents: Intent",
+    "technicalDocs": "technical documentation",
+    "userDocs": "user documentation",
+    "humanCommunication": "communication with the human",
+    "commits": "commit messages",
+    "ui": "user interface",
+}
+LIFECYCLES = ("pre-release", "released")
+
+# Files of the kit and of the project's standards configuration: only an explicit human decision changes them.
+PROTECTED_PATHS = (
+    ".claude/nrx3-standards/",
+    ".claude/rules/nrx3-standards/",
+    ".claude/agents/standards-reviewer.md",
+    ".claude/skills/architecture-design/",
+    ".claude/settings.json",
+)
+
 DEFAULT_CONFIG = {
-    "languages": [],
+    "programmingLanguages": [],
+    "lifecycle": None,
+    "humanLanguages": {key: None for key in HUMAN_LANGUAGE_CATEGORIES},
+    "workingDocs": {"references": None, "intent": None},
+    "verifyCommands": [],
+    "allowedHistoryNames": [],
     "sqlDialect": "tsql",
     "missingTool": "warn",
     "maxStopBlocks": 3,
@@ -75,7 +104,7 @@ def project_dir(event: dict) -> Path:
 def language_of(path: Path, config: dict) -> str | None:
     """Language key for a file, or None when the kit does not handle it in this project."""
     ext = path.suffix.lower()
-    languages = set(config.get("languages", []))
+    languages = set(config.get("programmingLanguages", []))
     lang = EXTENSIONS.get(ext)
     if lang == "ts-js" and not languages & {"ts-js", "angular", "react"}:
         return None
@@ -107,6 +136,18 @@ def _glob_to_regex(pattern: str) -> re.Pattern:
             out.append(re.escape(c))
         i += 1
     return re.compile("^" + "".join(out) + "$", re.IGNORECASE)
+
+
+def relative(path: Path, root: Path) -> str | None:
+    try:
+        return path.resolve().relative_to(root).as_posix()
+    except ValueError:
+        return None
+
+
+def is_protected(rel_path: str | None) -> bool:
+    return rel_path is not None and any(
+        rel_path == p.rstrip("/") or rel_path.startswith(p) for p in PROTECTED_PATHS)
 
 
 def is_excluded(path: Path, root: Path, config: dict) -> bool:
@@ -174,6 +215,21 @@ def notice_once(event: dict, key: str) -> bool:
         return False
     marker.write_text("1", encoding="utf-8")
     return True
+
+
+def record_edit(event: dict, path: str) -> None:
+    """Remember that the agent changed a file since its last accepted stop (AG-35 report check)."""
+    with open(state_dir(event) / "edited-files", "a", encoding="utf-8") as handle:
+        handle.write(path + "\n")
+
+
+def edited_files(event: dict) -> list[str]:
+    path = state_dir(event) / "edited-files"
+    return [l for l in path.read_text(encoding="utf-8").splitlines() if l] if path.exists() else []
+
+
+def clear_edits(event: dict) -> None:
+    (state_dir(event) / "edited-files").unlink(missing_ok=True)
 
 
 def emit(payload: dict) -> None:

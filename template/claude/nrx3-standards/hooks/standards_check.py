@@ -1,18 +1,25 @@
-"""NRX3 standards, Stop hook: run the language checks on the files changed in the working tree.
+"""NRX3 standards, Stop hook: verify the work before Claude may stop.
 
-Changed files come from git (modified, staged and untracked). For each language the project enables, the matching
-tools run on those files only (or on their package or crate when the tool works per package). Red means Claude may
-not stop yet: the hook blocks with the tool output (exit code 2, output on stderr). After `maxStopBlocks` blocks in a
-row the hook lets Claude stop and tells the user what is still red (NRX3 hook H6 behaviour).
+On the files changed in the working tree (modified, staged and untracked, from git):
+1. the charter checks of hygiene.py (leftovers, unfinished markers, skipped tests, suppressions without a reason,
+   history names; agent-conduct.md);
+2. the language tools of the languages the project enables, on those files (or their package or crate);
+3. the project's build and test commands (`verifyCommands`);
+4. when the agent changed files since its last accepted stop, the AG-35 report (Definition of Done or a Status line)
+   in its last message.
+Red means Claude may not stop yet: the hook blocks with the findings (exit code 2, output on stderr). After
+`maxStopBlocks` blocks in a row the hook lets Claude stop and tells the user what is still red (NRX3 hook H6).
 """
 
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 import common as c
+import hygiene
 
 
 def changed_files(root: Path, timeout: int) -> list[Path] | None:
@@ -151,6 +158,26 @@ def check_sql(files, root, timeout, config, report):
     report.result("sqlfluff lint", *c.run(cmd, root, timeout))
 
 
+def run_verify_commands(commands: list, root: Path, timeout: int, report: Report) -> None:
+    for command in commands:
+        text = command.get("command") if isinstance(command, dict) else str(command)
+        if not text:
+            continue
+        name = command.get("name", text) if isinstance(command, dict) else text
+        cwd = root / command.get("cwd", ".") if isinstance(command, dict) else root
+        try:
+            proc = subprocess.run(text, shell=True, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  stdin=subprocess.DEVNULL, timeout=timeout)
+            report.result(f"verify: {name}", proc.returncode, proc.stdout.decode("utf-8", errors="replace"))
+        except subprocess.TimeoutExpired:
+            report.result(f"verify: {name}", 124, f"timed out after {timeout}s")
+        except OSError as error:
+            report.result(f"verify: {name}", 127, str(error))
+
+
+REPORT_MARKERS = re.compile(r"Definition of Done|Status:\W*(in progress|blocked|partially validated)", re.IGNORECASE)
+
+
 def blocks_path(event: dict) -> Path:
     return c.state_dir(event) / "stop-blocks"
 
@@ -169,15 +196,19 @@ def main(event: dict) -> int:
             c.emit({"systemMessage": "NRX3 standards: not a git repository, standards checks skipped."})
         return 0
 
+    files = [f for f in files if not c.is_excluded(f, root, config) and not c.is_protected(c.relative(f, root))]
     by_lang: dict[str, list[Path]] = {}
     for file in files:
-        if c.is_excluded(file, root, config):
-            continue
         lang = c.language_of(file, config)
         if lang:
             by_lang.setdefault(lang, []).append(file)
 
     report = Report(event, config)
+    findings, warnings = hygiene.check(root, files, config, timeout)
+    if findings:
+        report.failures.append("### Charter checks (agent-conduct.md)\n" + c.trim("\n".join(findings)))
+    if warnings:
+        report.notes.append("Names to confirm (released project, AG-19): " + "; ".join(warnings[:10]))
     if "csharp" in by_lang:
         check_csharp(by_lang["csharp"], root, timeout, report)
     if "go" in by_lang:
@@ -188,9 +219,21 @@ def main(event: dict) -> int:
         check_ts_js(by_lang["ts-js"], root, timeout, config, report)
     if "sql" in by_lang:
         check_sql(by_lang["sql"], root, timeout, config, report)
+    if files:
+        commands = config.get("verifyCommands") or []
+        if commands:
+            run_verify_commands(commands, root, timeout, report)
+        elif c.notice_once(event, "no-verify-commands"):
+            report.notes.append("No build or test command is configured (verifyCommands): the hook did not build or "
+                                "test the project.")
+    if c.edited_files(event) and not REPORT_MARKERS.search(event.get("last_assistant_message") or ""):
+        report.failures.append("### Report missing (AG-35)\nYou changed files: end your reply with a 'Definition of "
+                               "Done' section (each item done / n/a / not done), or with 'Status: in progress' or "
+                               "'Status: blocked' and the reason.")
 
     if not report.failures:
         counter.unlink(missing_ok=True)
+        c.clear_edits(event)
         if report.notes:
             c.emit({"systemMessage": "NRX3 standards: " + " ".join(report.notes)})
         return 0
@@ -199,14 +242,17 @@ def main(event: dict) -> int:
     max_blocks = int(config.get("maxStopBlocks", 3))
     if blocks >= max_blocks:
         counter.unlink(missing_ok=True)
+        c.clear_edits(event)
         c.emit({"systemMessage": f"NRX3 standards: checks still red after {blocks} attempts. Tell the user exactly "
                                  f"what remains:\n{details}"})
         return 0
 
     counter.write_text(str(blocks + 1))
-    print("NRX3 standards: the checks below failed on the files you changed. Fix them (rule IDs are in "
-          ".claude/rules/nrx3-standards/), then finish. Do not disable a rule to get green without a written "
-          f"reason. Attempt {blocks + 1} of {max_blocks}.\n\n{details}", file=sys.stderr)
+    extra = ("\n\n" + "\n".join(report.notes)) if report.notes else ""
+    print("NRX3 standards: the checks below failed. Fix the cause (rule IDs are in .claude/rules/nrx3-standards/), "
+          "then finish. Never disable a test or a rule to get green (AG-26). If a finding is wrong, say so to the "
+          f"human instead of working around it. Attempt {blocks + 1} of {max_blocks}.\n\n{details}{extra}",
+          file=sys.stderr)
     return 2
 
 

@@ -1,7 +1,8 @@
 """NRX3 standards, PostToolUse hook: format the file Claude just wrote or edited.
 
-Runs the formatter of the file's language on that file only. Never blocks (NRX3 hook H4). When a formatter fails, or
-is missing, Claude gets a short note so it can act.
+Records the file as changed by the agent (the stop hook then asks for the AG-35 report), then runs the formatter of
+the file's language on that file only. Never blocks (NRX3 hook H4). When a formatter fails, or is missing, Claude gets
+a short note so it can act.
 """
 
 from __future__ import annotations
@@ -80,6 +81,8 @@ def main() -> int:
     if not file_path:
         return 0
     file = Path(file_path)
+    if c.relative(file, root) is not None:
+        c.record_edit(event, str(file))
     if not file.is_file() or c.is_excluded(file, root, config):
         return 0
     lang = c.language_of(file, config)

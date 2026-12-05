@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the NRX3 standards kit: installer and hooks.
+"""Tests for the NRX3 standards kit: installer and hooks (session, guard, format, check).
 
     python tests/run_tests.py            # all languages whose tools are installed on this machine
     python tests/run_tests.py --keep     # keep the scratch project to inspect it
@@ -76,8 +76,25 @@ class Project:
         return self.hook("format", {"session_id": session, "hook_event_name": "PostToolUse", "tool_name": "Edit",
                                     "tool_input": {"file_path": str(file)}})
 
-    def check(self, session: str, active: bool = False):
-        return self.hook("check", {"session_id": session, "hook_event_name": "Stop", "stop_hook_active": active})
+    def check(self, session: str, active: bool = False, last_message: str = ""):
+        return self.hook("check", {"session_id": session, "hook_event_name": "Stop", "stop_hook_active": active,
+                                   "last_assistant_message": last_message})
+
+    def session_start(self, source: str = "startup"):
+        return self.hook("session", {"session_id": session(), "hook_event_name": "SessionStart", "source": source})
+
+    def guard(self, tool: str, tool_input: dict):
+        return self.hook("guard", {"session_id": session(), "hook_event_name": "PreToolUse", "tool_name": tool,
+                                   "tool_input": tool_input})
+
+    @property
+    def config_path(self) -> Path:
+        return self.root / ".claude" / "nrx3-standards" / "config.json"
+
+    def set_config(self, **values) -> None:
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        config.update(values)
+        self.config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
 
     def git_reset(self) -> None:
         sh(["git", "add", "-A"], self.root, env=self.env)
@@ -101,26 +118,40 @@ def test_installer(tmp: Path, env: dict) -> Project:
     write(root / ".claude" / "settings.json", '{"permissions": {"deny": ["Read(./.env)"]}}')
 
     code, out, err = sh([sys.executable, str(KIT / "install.py"), "--target", str(root),
-                         "--langs", "csharp,go,rust,react,sql"], KIT, env=env)
+                         "--lifecycle", "pre-release", "--langs", "csharp,go,rust,react,sql"], KIT, env=env)
     expect("installer runs", code == 0, out + err)
     settings = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
     expect("installer keeps existing settings", settings.get("permissions", {}).get("deny") == ["Read(./.env)"],
            json.dumps(settings))
-    expect("installer adds PostToolUse and Stop hooks",
-           "PostToolUse" in settings.get("hooks", {}) and "Stop" in settings.get("hooks", {}), json.dumps(settings))
-    sh([sys.executable, str(KIT / "install.py"), "--target", str(root), "--langs", "csharp,go,rust,react,sql"],
-       KIT, env=env)
+    expect("installer adds the SessionStart, PreToolUse, PostToolUse and Stop hooks",
+           {"SessionStart", "PreToolUse", "PostToolUse", "Stop"} <= set(settings.get("hooks", {})), json.dumps(settings))
+    sh([sys.executable, str(KIT / "install.py"), "--target", str(root), "--lifecycle", "pre-release",
+        "--langs", "csharp,go,rust,react,sql"], KIT, env=env)
     settings = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
     expect("installer is idempotent (no duplicate hooks)", len(settings["hooks"]["Stop"]) == 1,
            json.dumps(settings["hooks"]))
     rules = root / ".claude" / "rules" / "nrx3-standards"
-    expected = {"code-quality.md", "csharp-dev.md", "go-dev.md", "rust-dev.md", "ts-js-dev.md", "react-dev.md",
+    expected = {"agent-conduct.md", "code-quality.md", "csharp-dev.md", "go-dev.md", "rust-dev.md", "ts-js-dev.md", "react-dev.md",
                 "sql-dev.md"}
     expect("installer copies only the chosen languages", {p.name for p in rules.glob("*.md")} == expected,
            str(sorted(p.name for p in rules.glob("*.md"))))
     config = json.loads((root / ".claude" / "nrx3-standards" / "config.json").read_text(encoding="utf-8"))
     expect("config lists languages (react adds ts-js)",
-           config["languages"] == ["csharp", "go", "rust", "ts-js", "react", "sql"], str(config["languages"]))
+           config["programmingLanguages"] == ["csharp", "go", "rust", "ts-js", "react", "sql"],
+           str(config["programmingLanguages"]))
+    expect("config records the lifecycle given to the installer", config["lifecycle"] == "pre-release",
+           str(config["lifecycle"]))
+    gitignore = (root / ".gitignore").read_text(encoding="utf-8") if (root / ".gitignore").exists() else ""
+    expect("installer ignores personal settings and settings backups",
+           ".claude/settings.local.json" in gitignore and ".claude/settings.json.bak-*" in gitignore, gitignore)
+    code, out, err = sh([sys.executable, str(KIT / "install.py"), "--target", str(root), "--langs", "go"], KIT, env=env)
+    expect("installer refuses to run without --lifecycle", code != 0 and "lifecycle" in (out + err), out + err)
+    bare = tmp / "bare"
+    bare.mkdir()
+    sh([sys.executable, str(KIT / "install.py"), "--target", str(bare), "--lifecycle", "released"], KIT, env=env)
+    bare_rules = {p.name for p in (bare / ".claude" / "rules" / "nrx3-standards").glob("*.md")}
+    expect("installer without --langs installs agent conduct only", bare_rules == {"agent-conduct.md"},
+           str(sorted(bare_rules)))
     for name in [".editorconfig", "rustfmt.toml", ".sqlfluff", "eslint.config.mjs", ".prettierrc.json"]:
         expect(f"installer adds tool config {name}", (root / name).exists())
     return Project(root, env)
@@ -288,6 +319,89 @@ def test_excluded(p: Project) -> None:
     f.unlink()
 
 
+def test_session(p: Project) -> None:
+    code, out, _ = p.session_start()
+    expect("session: missing parameters make Claude ask the human first",
+           code == 0 and "MISSING PROJECT PARAMETERS" in out and "Lifecycle: pre-release" in out, out)
+    p.set_config(humanLanguages={"code": ["en"], "comments": ["en"], "tests": ["en"], "references": ["fr"],
+                                 "intent": ["fr"], "technicalDocs": ["fr", "de"], "userDocs": ["fr", "de"],
+                                 "humanCommunication": ["fr"], "commits": ["en"], "ui": []},
+                 workingDocs={"references": ["docs/references/"], "intent": []})
+    code, out, _ = p.session_start("compact")
+    expect("session: after a compaction the full context is injected again",
+           code == 0 and "MISSING" not in out and "technical documentation: fr, de" in out
+           and "session event: compact" in out and "user interface: none" in out, out)
+
+
+def test_guard(p: Project) -> None:
+    def decision(out: str) -> str:
+        try:
+            return json.loads(out)["hookSpecificOutput"]["permissionDecision"]
+        except (ValueError, KeyError):
+            return ""
+    _, out, _ = p.guard("Edit", {"file_path": str(p.config_path)})
+    expect("guard: editing config.json asks the human", decision(out) == "ask", out)
+    _, out, _ = p.guard("Write", {"file_path": str(p.root / ".claude" / "rules" / "nrx3-standards" / "go-dev.md")})
+    expect("guard: editing a kit rule asks the human", decision(out) == "ask", out)
+    _, out, _ = p.guard("Write", {"file_path": str(p.root / "src" / "app.ts")})
+    expect("guard: ordinary files pass silently", out.strip() == "", out)
+    _, out, _ = p.guard("Bash", {"command": "sed -i 's/pre-release/released/' .claude/nrx3-standards/config.json"})
+    expect("guard: a shell write to config.json asks the human", decision(out) == "ask", out)
+    _, out, _ = p.guard("Bash", {"command": "cat .claude/nrx3-standards/config.json"})
+    expect("guard: reading config.json passes", out.strip() == "", out)
+
+
+def test_charter_checks(p: Project) -> None:
+    p.git_reset()
+    cases = [
+        ("notes.bak", "kept for later\n", "backup or temporary file"),
+        ("docs/plan.md", "# Plan\n\nTODO: write the plan\n", "unfinished-work marker"),
+        ("src/skip.test.ts", "it.skip('works', () => {});\n", "skipped or focused test"),
+    ]
+    if shutil.which("gofmt"):
+        cases += [
+            ("svc/a.go", "package svc\n\n// F does f.\nfunc F() { _ = 1 //nolint:all\n}\n", "//nolint without"),
+            ("svc/b.go", "package svc\n\n// UserServiceV2 serves users.\ntype UserServiceV2 struct{}\n",
+             "history word 'v2'"),
+        ]
+    for name, content, expected in cases:
+        f = write(p.root / name, content)
+        code, _, err = p.check(session())
+        expect(f"charter: {expected} blocks ({name})", code == 2 and expected in err, err)
+        f.unlink()
+    if shutil.which("gofmt"):
+        write(p.root / "svc" / "c.go", "package svc\n\n// Server serves.\ntype Server struct{}\n\n"
+                                        "// NewServer builds a Server.\nfunc NewServer() *Server { return &Server{} }\n")
+        code, out, err = p.check(session())
+        expect("charter: Go constructor NewXxx is not a history name", code == 0, out + err)
+        (p.root / "svc" / "c.go").unlink()
+        f = write(p.root / "svc" / "b.go", "package svc\n\n// UserServiceV2 serves users.\ntype UserServiceV2 struct{}\n")
+        p.set_config(lifecycle="released")
+        code, out, err = p.check(session())
+        expect("charter: history name only warns once released", code == 0 and "UserServiceV2" in out, out + err)
+        p.set_config(lifecycle="pre-release", allowedHistoryNames=["UserServiceV2"])
+        code, out, err = p.check(session())
+        expect("charter: a name in allowedHistoryNames passes", code == 0, out + err)
+        p.set_config(allowedHistoryNames=[])
+        f.unlink()
+    write(p.root / "docs" / "ok.md", "# Notes\n")
+    p.set_config(verifyCommands=[{"name": "failing build", "command": "exit 3"}])
+    code, _, err = p.check(session())
+    expect("verify: a failing build or test command blocks", code == 2 and "verify: failing build" in err, err)
+    p.set_config(verifyCommands=[{"name": "passing build", "command": "exit 0"}])
+    code, out, err = p.check(session())
+    expect("verify: passing commands let Claude stop", code == 0, out + err)
+    p.set_config(verifyCommands=[])
+    s = session()
+    p.format(p.root / "docs" / "ok.md", s)
+    code, _, err = p.check(s, last_message="Done, I updated the notes.")
+    expect("report: changed files without a Definition of Done block (AG-35)", code == 2 and "AG-35" in err, err)
+    code, out, err = p.check(s, last_message="## Definition of Done\n- Requirements fully met: done")
+    expect("report: a Definition of Done lets Claude stop", code == 0, out + err)
+    (p.root / "docs" / "ok.md").unlink()
+    p.git_reset()
+
+
 def main() -> None:
     keep = "--keep" in sys.argv
     tmp = Path(tempfile.mkdtemp(prefix="nrx3-kit-test-"))
@@ -295,6 +409,9 @@ def main() -> None:
     try:
         project = test_installer(tmp, env)
         project.git_reset()
+        test_session(project)
+        test_guard(project)
+        test_charter_checks(project)
         test_excluded(project)
         test_go(project)
         test_rust(project)

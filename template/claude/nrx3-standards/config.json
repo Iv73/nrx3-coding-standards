@@ -1,5 +1,32 @@
 {
-  "languages": ["csharp", "go", "rust", "ts-js", "angular", "react", "sql"],
+  "programmingLanguages": [
+    "csharp",
+    "go",
+    "rust",
+    "ts-js",
+    "angular",
+    "react",
+    "sql"
+  ],
+  "lifecycle": null,
+  "humanLanguages": {
+    "code": null,
+    "comments": null,
+    "tests": null,
+    "references": null,
+    "intent": null,
+    "technicalDocs": null,
+    "userDocs": null,
+    "humanCommunication": null,
+    "commits": null,
+    "ui": null
+  },
+  "workingDocs": {
+    "references": null,
+    "intent": null
+  },
+  "verifyCommands": [],
+  "allowedHistoryNames": [],
   "sqlDialect": "tsql",
   "missingTool": "warn",
   "maxStopBlocks": 3,
